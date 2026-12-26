@@ -57,8 +57,63 @@ export function CallProvider({ children }) {
   const peerConnections = useRef(new Map());
   const pendingCandidates = useRef(new Map());
   const socketRef = useRef(null);
+  const ringtoneRef = useRef(null);
   const startingCall = useRef(false);
   const acceptingCall = useRef(false);
+
+  const stopIncomingRingtone = useCallback(() => {
+    const ringtone = ringtoneRef.current;
+    if (!ringtone) return;
+    ringtoneRef.current = null;
+    window.clearInterval(ringtone.interval);
+    if (ringtone.context.state !== "closed")
+      ringtone.context.close().catch((error) =>
+        console.warn("Incoming-call ringtone could not stop:", error),
+      );
+  }, []);
+
+  const startIncomingRingtone = useCallback(() => {
+    if (typeof window === "undefined" || ringtoneRef.current) return;
+    if (!window.AudioContext) {
+      console.warn("Incoming-call ringtone is unavailable in this browser");
+      return;
+    }
+
+    const context = new window.AudioContext();
+    const playTone = () => {
+      if (context.state !== "running") return;
+      const startAt = context.currentTime;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.14, startAt + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.55);
+      gain.connect(context.destination);
+      [440, 480].forEach((frequency) => {
+        const oscillator = context.createOscillator();
+        oscillator.frequency.value = frequency;
+        oscillator.connect(gain);
+        oscillator.start(startAt);
+        oscillator.stop(startAt + 0.56);
+      });
+    };
+
+    ringtoneRef.current = { context, interval: null };
+    context
+      .resume()
+      .then(() => {
+        if (
+          ringtoneRef.current?.context !== context ||
+          context.state === "closed"
+        )
+          return;
+        playTone();
+        ringtoneRef.current.interval = window.setInterval(playTone, 1500);
+      })
+      .catch((error) => {
+        console.warn("Incoming-call ringtone could not play:", error);
+        if (ringtoneRef.current?.context === context) stopIncomingRingtone();
+      });
+  }, [stopIncomingRingtone]);
 
   const replaceCall = useCallback((next) => {
     callRef.current = next;
@@ -83,6 +138,7 @@ export function CallProvider({ children }) {
   }, []);
 
   const resetCall = useCallback(() => {
+    stopIncomingRingtone();
     for (const peer of peerConnections.current.values()) peer.close();
     peerConnections.current.clear();
     pendingCandidates.current.clear();
@@ -93,7 +149,7 @@ export function CallProvider({ children }) {
     setMuted(false);
     setCameraOff(false);
     replaceCall(null);
-  }, [replaceCall]);
+  }, [replaceCall, stopIncomingRingtone]);
 
   const sendSignal = useCallback((callId, targetId, signal) => {
     const socket = socketRef.current;
@@ -258,6 +314,7 @@ export function CallProvider({ children }) {
     )
       return;
 
+    stopIncomingRingtone();
     acceptingCall.current = true;
     let stream;
     try {
@@ -298,11 +355,12 @@ export function CallProvider({ children }) {
     } finally {
       acceptingCall.current = false;
     }
-  }, [resetCall, updateCall]);
+  }, [resetCall, stopIncomingRingtone, updateCall]);
 
   const leaveCall = useCallback(async () => {
     const activeCall = callRef.current;
     if (!activeCall) return;
+    stopIncomingRingtone();
     const socket = socketRef.current;
     try {
       if (activeCall.status === "ringing")
@@ -319,7 +377,7 @@ export function CallProvider({ children }) {
     } finally {
       resetCall();
     }
-  }, [resetCall]);
+  }, [resetCall, stopIncomingRingtone]);
 
   const toggleMicrophone = useCallback(() => {
     const nextMuted = !muted;
@@ -349,6 +407,7 @@ export function CallProvider({ children }) {
         });
         return;
       }
+      startIncomingRingtone();
       replaceCall({
         ...invitation,
         isCaller: false,
@@ -426,6 +485,7 @@ export function CallProvider({ children }) {
     pathname,
     replaceCall,
     resetCall,
+    startIncomingRingtone,
     updateCall,
   ]);
 
@@ -441,6 +501,15 @@ export function CallProvider({ children }) {
     },
     [resetCall],
   );
+
+  useEffect(() => {
+    if (!call) return;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") void leaveCall();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [call?.callId, leaveCall]);
 
   const remoteParticipants =
     call?.participants?.filter(

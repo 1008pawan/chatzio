@@ -236,10 +236,7 @@ const MainSidebar = ({ hideOnMobile = false, railOnly = false }) => {
       </nav>
       {!railOnly && (
         <div className="min-w-0 flex-1 flex flex-col px-3">
-        <div
-          ref={menuRef}
-          className="h-16 md:h-20 shrink-0 flex justify-between items-center relative"
-        >
+        <div className="h-16 md:h-20 shrink-0 flex justify-between items-center relative">
           <div>
             <p className="hidden md:block text-[10px] uppercase tracking-[0.28em] text-[var(--accent)] font-bold">
               Stay close, share more

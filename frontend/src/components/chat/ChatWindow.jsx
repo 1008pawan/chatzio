@@ -824,6 +824,17 @@ const ChatWindow = () => {
     setCameraOpen(false);
   };
 
+  useEffect(() => {
+    if (!forwardingMessage && !cameraOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      if (cameraOpen) closeCamera();
+      else if (!forwardingToId) setForwardingMessage(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [cameraOpen, closeCamera, forwardingMessage, forwardingToId]);
+
   const capturePhoto = () => {
     const preview = cameraPreview.current;
     if (!preview?.videoWidth || !preview.videoHeight) {
