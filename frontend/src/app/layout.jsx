@@ -5,7 +5,7 @@ import { CallProvider } from "@/components/chat/CallProvider";
 
 export const metadata = {
   title: "Chatzio",
-  description: "Private conversations, beautifully connected.",
+  description: "Stay close, share more, beautifully connected.",
 };
 
 export default function RootLayout({ children }) {

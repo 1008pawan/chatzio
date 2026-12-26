@@ -49,6 +49,7 @@ app.use("/message", require("./routes/messageRoutes"));
 app.use("/group", require("./routes/groupRoutes"));
 app.use("/status", require("./routes/statusRoutes"));
 app.use("/call", require("./routes/callRoutes"));
+// for default route
 app.get("/", (req, res) => res.send("Chatzio API"));
 app.use(errorHandler);
 
