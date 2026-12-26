@@ -1,0 +1,56 @@
+const express = require("express");
+const http = require("http");
+const cors = require("cors");
+const { Server } = require("socket.io");
+require("dotenv").config();
+require("./config/database");
+const { check } = require("./middleware/auth");
+const errorHandler = require("./middleware/errorHandler");
+const User = require("./models/userModel");
+const createCallHandler = require("./socket/callHandler");
+
+const app = express();
+const server = http.createServer(app);
+const origin = process.env.CLIENT_URL || "http://localhost:3000";
+const io = new Server(server, { cors: { origin } });
+
+io.use((socket, next) => {
+  try {
+    socket.user = check(socket.handshake.auth.token);
+    next();
+  } catch {
+    next(new Error("unauthorized"));
+  }
+});
+const registerCallHandler = createCallHandler(io);
+
+io.on("connection", async (socket) => {
+  const userId = socket.user._id;
+  socket.join(userId);
+  await User.findByIdAndUpdate(userId, {
+    isOnline: true,
+    lastSeen: new Date(),
+  });
+  io.emit("presenceChanged", { userId, isOnline: true, lastSeen: new Date() });
+  registerCallHandler(socket);
+
+  socket.on("disconnect", async () => {
+    const lastSeen = new Date();
+    await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen });
+    io.emit("presenceChanged", { userId, isOnline: false, lastSeen });
+  });
+});
+app.set("io", io);
+
+app.use(cors({ origin }));
+app.use(express.json({ limit: "1mb" }));
+app.use("/user", require("./routes/userRoutes"));
+app.use("/message", require("./routes/messageRoutes"));
+app.use("/group", require("./routes/groupRoutes"));
+app.use("/status", require("./routes/statusRoutes"));
+app.use("/call", require("./routes/callRoutes"));
+app.get("/", (req, res) => res.send("Chatzio API"));
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => console.log("Server is running on port " + PORT));

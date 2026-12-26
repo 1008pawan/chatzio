@@ -1,0 +1,49 @@
+const { default: mongoose } = require("mongoose");
+const { Schema, model } = require("../config/database");
+
+const userSchema = new Schema(
+  {
+    fullName: {
+      type: String,
+      required: true,
+    },
+    username: {
+      type: String,
+      required: true,
+    },
+    password: {
+      type: String,
+      required: true,
+    },
+    profilePhoto: {
+      type: String,
+      default: "",
+    },
+    gender: {
+      type: String,
+      required: true,
+      enum: ["male", "female", "other"],
+    },
+    statusMessage: {
+      type: String,
+      default: "",
+      maxlength: 160,
+      trim: true,
+    },
+    isOnline: {
+      type: Boolean,
+      default: false,
+    },
+    lastSeen: {
+      type: Date,
+      default: null,
+    },
+    groups: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "group",
+    },
+  },
+  { timestamps: true },
+);
+
+module.exports = model("User", userSchema);
