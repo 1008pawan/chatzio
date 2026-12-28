@@ -5,13 +5,28 @@ import { jwtDecode } from "jwt-decode";
 export const URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 export const api = axios.create({ baseURL: URL });
 let chatListRequest;
+const chatListRetryDelays = [300, 600, 1200, 2400, 4800];
+
+const fetchChatList = async () => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await api.get("/message/chats");
+    } catch (error) {
+      const retryable =
+        !error.response || error.response.status >= 500;
+      if (!retryable || attempt >= chatListRetryDelays.length) throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, chatListRetryDelays[attempt]),
+      );
+    }
+  }
+};
+
 export const getChatList = () => {
   if (!chatListRequest) {
-    chatListRequest = api
-      .get("/message/chats")
-      .finally(() => {
-        chatListRequest = null;
-      });
+    chatListRequest = fetchChatList().finally(() => {
+      chatListRequest = null;
+    });
   }
   return chatListRequest;
 };

@@ -2,8 +2,6 @@ const mongoose = require("mongoose");
 
 require("dotenv").config();
 
-const url = process.env.DB_URL;
-
 const removeMessageExpiryIndex = async () => {
   const collections = await mongoose.connection.db
     .listCollections({ name: "messages" }, { nameOnly: true })
@@ -23,15 +21,16 @@ const removeMessageExpiryIndex = async () => {
   }
 };
 
-mongoose
-  .connect(url)
+const connectDatabase = async () => {
+  if (!process.env.DB_URL) throw new Error("DB_URL is required");
 
-  .then(async () => {
-    console.log("Connected to mongoDB");
+  await mongoose.connect(process.env.DB_URL);
+  console.log("Connected to MongoDB");
+  try {
     await removeMessageExpiryIndex();
-  })
-  .catch((err) => {
-    console.error("MongoDB connection or message-retention migration failed:", err);
-  });
+  } catch (error) {
+    console.error("Message-retention index migration failed:", error);
+  }
+};
 
-module.exports = mongoose;
+module.exports = connectDatabase;

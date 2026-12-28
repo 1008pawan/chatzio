@@ -22,6 +22,9 @@ const UserList = ({
   chatLists,
   unread,
   selected,
+  loading = false,
+  loadError = "",
+  onRetry,
   onToggleArchive,
   onTogglePreference,
   onLockChat,
@@ -303,9 +306,27 @@ const UserList = ({
         </div>
       ))}
       {!chats.length && (
-        <p className="px-3 py-8 text-center text-sm text-[var(--muted)]">
-          No chats found.
-        </p>
+        <div className="flex flex-col items-center gap-3 px-3 py-8 text-center text-sm text-[var(--muted)]">
+          {loading ? (
+            <>
+              <span className="size-5 animate-spin rounded-full border-2 border-[var(--accent)]/30 border-t-[var(--accent)]" />
+              <p>Loading chats...</p>
+            </>
+          ) : loadError ? (
+            <>
+              <p role="alert">{loadError}</p>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="rounded-full px-3 py-1.5 font-medium text-[var(--accent)] hover:bg-[var(--surface-hover)]"
+              >
+                Retry
+              </button>
+            </>
+          ) : (
+            <p>No chats found.</p>
+          )}
+        </div>
       )}
     </div>
   );

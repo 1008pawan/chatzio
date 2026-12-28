@@ -3,7 +3,7 @@ const http = require("http");
 const cors = require("cors");
 const { Server } = require("socket.io");
 require("dotenv").config();
-require("./config/database");
+const connectDatabase = require("./config/database");
 const { check } = require("./middleware/auth");
 const errorHandler = require("./middleware/errorHandler");
 const { apiRateLimit } = require("./middleware/rateLimit");
@@ -37,9 +37,6 @@ const expireDueMessages = async () => {
     expiringMessages = false;
   }
 };
-setInterval(() => void expireDueMessages(), 1000);
-void expireDueMessages();
-
 io.on("connection", async (socket) => {
   const userId = socket.user._id;
   socket.join(userId);
@@ -77,4 +74,21 @@ app.get("/", (req, res) => res.send("Chatzio API"));
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => console.log("Server is running on port " + PORT));
+const startServer = async () => {
+  await connectDatabase();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  console.log("Server is running on port " + PORT);
+  void expireDueMessages();
+  setInterval(() => void expireDueMessages(), 1000);
+};
+
+void startServer().catch((error) => {
+  console.error("Server startup failed:", error);
+  process.exitCode = 1;
+});

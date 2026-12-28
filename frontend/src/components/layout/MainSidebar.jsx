@@ -67,6 +67,8 @@ const MainSidebar = ({ hideOnMobile = false, railOnly = false }) => {
   const openRef = useRef(openId);
   const [search, setSearch] = useState("");
   const [chats, setChats] = useState([]);
+  const [loadingChats, setLoadingChats] = useState(true);
+  const [chatLoadError, setChatLoadError] = useState("");
   const [chatLists, setChatLists] = useState([]);
   const [unread, setUnread] = useState([]);
   const [filter, setFilter] = useState("All");
@@ -76,28 +78,37 @@ const MainSidebar = ({ hideOnMobile = false, railOnly = false }) => {
   const messageSoundsRef = useRef(true);
   const mutedChatsRef = useRef(new Set());
 
-  const load = useCallback(
-    () =>
-      Promise.all([getChatList(), api.get("/message/lists")])
-        .then(([r, listResponse]) => {
-          const me = getUserId();
-          const visibleChats = r.data.filter(
-            (chat) => chat.isGroup || String(chat._id) !== String(me),
-          );
-          setChats(sortChats(visibleChats));
-          setUnread((current) => [
-            ...new Set([
-              ...current,
-              ...visibleChats
-                .filter((chat) => chat.isUnread)
-                .map((chat) => String(chat._id)),
-            ]),
-          ]);
-          setChatLists(listResponse.data);
-        })
-        .catch(console.error),
-    [],
-  );
+  const load = useCallback(() => {
+    const chatsRequest = getChatList()
+      .then((response) => {
+        const me = getUserId();
+        const visibleChats = response.data.filter(
+          (chat) => chat.isGroup || String(chat._id) !== String(me),
+        );
+        setChats(sortChats(visibleChats));
+        setUnread((current) => [
+          ...new Set([
+            ...current,
+            ...visibleChats
+              .filter((chat) => chat.isUnread)
+              .map((chat) => String(chat._id)),
+          ]),
+        ]);
+        setChatLoadError("");
+      })
+      .catch((error) => {
+        console.error("Could not load chats:", error);
+        setChatLoadError("Chats could not be loaded. Check your connection.");
+      })
+      .finally(() => setLoadingChats(false));
+    const listsRequest = api
+      .get("/message/lists")
+      .then(({ data }) => setChatLists(data))
+      .catch((error) =>
+        console.error("Could not load chat lists:", error),
+      );
+    return Promise.all([chatsRequest, listsRequest]);
+  }, []);
 
   const updateChatPreference = async (chat, key, enabled, listName) => {
     try {
@@ -672,6 +683,13 @@ const MainSidebar = ({ hideOnMobile = false, railOnly = false }) => {
           chatLists={chatLists}
           unread={unread}
           selected={openId}
+          loading={loadingChats}
+          loadError={chatLoadError}
+          onRetry={() => {
+            setLoadingChats(true);
+            setChatLoadError("");
+            void load();
+          }}
           onToggleArchive={toggleChatArchive}
           onTogglePreference={updateChatPreference}
           onLockChat={lockChat}

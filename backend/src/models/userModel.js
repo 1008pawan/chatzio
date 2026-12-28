@@ -1,5 +1,5 @@
-const { default: mongoose } = require("mongoose");
-const { Schema, model } = require("../config/database");
+const mongoose = require("mongoose");
+const { Schema, model } = mongoose;
 
 const userSchema = new Schema(
   {
