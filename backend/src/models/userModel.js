@@ -30,6 +30,13 @@ const userSchema = new Schema(
       maxlength: 160,
       trim: true,
     },
+    pushToken: {
+      type: String,
+      default: null,
+      maxlength: 512,
+      trim: true,
+      select: false,
+    },
     isOnline: {
       type: Boolean,
       default: false,

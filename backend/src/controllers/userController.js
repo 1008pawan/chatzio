@@ -73,6 +73,22 @@ const updateUser = async (req, res) => {
   );
 };
 
+const updatePushToken = async (req, res) => {
+  const { pushToken } = req.body;
+  assert(
+    pushToken === null ||
+      (typeof pushToken === "string" && pushToken.length <= 512),
+    "Invalid push token",
+  );
+  const token = typeof pushToken === "string" ? pushToken.trim() || null : null;
+  const result = await User.updateOne(
+    { _id: req.user._id },
+    { $set: { pushToken: token } },
+  );
+  assert(result.matchedCount, "User not found", 404);
+  res.json({ registered: Boolean(token) });
+};
+
 const updateChatLockPin = async (req, res) => {
   const { pin, currentPin } = req.body;
   assert(
@@ -128,6 +144,7 @@ module.exports = {
   getAllUsers,
   getUserById,
   updateUser,
+  updatePushToken,
   updateChatLockPin,
   deleteUser,
   updateBlockedUser,

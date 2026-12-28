@@ -5,6 +5,7 @@ const { assert, fail } = require("../utils/validation");
 const assertChatNotBlocked = require("../utils/assertChatNotBlocked");
 const nextReaction = require("../utils/nextReaction");
 const emitChatMessage = require("../utils/emitChatMessage");
+const sendPush = require("../utils/sendPush");
 const { directSettingsQuery, findChat, isObjectId } = require("./messageControllerHelpers");
 
 const getMessages = async (req, res) => {
@@ -147,6 +148,21 @@ const sendMessage = async (req, res) => {
   payload.isPinned = false;
   payload.isStarred = false;
   await emitChatMessage(req.app.get("io"), chat, me, payload);
+  if (!chat.group) {
+    void User.findById(req.params.chatId)
+      .select("+pushToken")
+      .lean()
+      .then((receiver) => {
+        if (receiver?.pushToken)
+          void sendPush(receiver, {
+            fullName:
+              payload.senderId?.fullName || req.user.fullName || "Chatzio",
+          });
+      })
+      .catch((error) =>
+        console.error("Could not load push notification recipient:", error),
+      );
+  }
   res.status(201).json(payload);
 };
 

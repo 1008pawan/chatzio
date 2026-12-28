@@ -10,6 +10,7 @@ router.use(auth);
 router.get("/getall", userController.getAllUsers);
 router.get("/getbyid/:id", userController.getUserById);
 router.put("/update/:id", userController.updateUser);
+router.put("/push-token", userController.updatePushToken);
 router.put(
   "/chat-lock-pin",
   pinRateLimit,
