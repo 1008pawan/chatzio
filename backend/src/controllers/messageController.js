@@ -2,6 +2,7 @@ const Message = require("../models/messageModel");
 const Group = require("../models/groupModel");
 const User = require("../models/userModel");
 const { assert, fail, isObjectId } = require("../utils/validation");
+const assertChatNotBlocked = require("../utils/assertChatNotBlocked");
 
 const memberOf = (me) => ({ $or: [{ members: me }, { createdBy: me }] });
 const direct = (a, b) => ({
@@ -53,8 +54,14 @@ async function findChat(chatId, me) {
 const getChats = async (req, res) => {
   const me = req.user._id;
   const users = await User.find({ _id: { $ne: me } })
-    .select("fullName profilePhoto statusMessage isOnline lastSeen")
+    .select(
+      "fullName profilePhoto statusMessage isOnline lastSeen blockedUsers",
+    )
     .lean();
+  const currentUser = await User.findById(me).select("blockedUsers").lean();
+  const blockedByMe = new Set(
+    (currentUser?.blockedUsers || []).map((userId) => String(userId)),
+  );
   const groups = await Group.find(memberOf(me))
     .populate("members", "fullName username profilePhoto")
     .populate("createdBy", "fullName username profilePhoto")
@@ -67,6 +74,10 @@ const getChats = async (req, res) => {
       statusMessage: u.statusMessage,
       isOnline: u.isOnline,
       lastSeen: u.lastSeen,
+      isBlockedByMe: blockedByMe.has(String(u._id)),
+      isBlocked:
+        blockedByMe.has(String(u._id)) ||
+        (u.blockedUsers || []).some((userId) => String(userId) === String(me)),
       last: await lastSummary(direct(me, u._id), me),
     })),
     ...groups.map(async (g) => {
@@ -175,19 +186,14 @@ const sendMessage = async (req, res) => {
   const isForwarded = req.body.isForwarded === true;
   const chat = await findChat(req.params.chatId, me);
   assert(chat, "Chat not found", 404);
+  if (!chat.group) await assertChatNotBlocked(me, req.params.chatId);
   assert(text.length <= 2000 && (text || mediaUrl), "Invalid message");
   assert(
     ["text", "image", "video", "audio", "file"].includes(mediaType),
     "Invalid attachment type",
   );
-  assert(
-    !mediaUrl || mediaType !== "text",
-    "Attachment type is required",
-  );
-  assert(
-    mediaUrl || mediaType === "text",
-    "Attachment URL is required",
-  );
+  assert(!mediaUrl || mediaType !== "text", "Attachment type is required");
+  assert(mediaUrl || mediaType === "text", "Attachment URL is required");
   assert(
     !viewOnce || (mediaUrl && ["image", "video"].includes(mediaType)),
     "View once is only available for photos and videos",
@@ -237,6 +243,25 @@ const sendMessage = async (req, res) => {
   res.status(201).json(payload);
 };
 
+const clearChatHistory = async (req, res) => {
+  const me = req.user._id;
+  const chat = await findChat(req.params.chatId, me);
+  assert(chat, "Chat not found", 404);
+  const result = await Message.updateMany(
+    {
+      $and: [chat.query, { deletedFor: { $ne: me } }],
+    },
+    { $addToSet: { deletedFor: me } },
+  );
+  req.app
+    .get("io")
+    .to(String(me))
+    .emit("chatHistoryCleared", {
+      chatId: String(req.params.chatId),
+    });
+  res.json({ clearedCount: result.modifiedCount });
+};
+
 const updateReaction = async (req, res) => {
   const { chatId, messageId } = req.params;
   const me = req.user._id;
@@ -272,11 +297,14 @@ const updateReaction = async (req, res) => {
     userId: String(reaction.userId),
     emoji: reaction.emoji,
   }));
-  req.app.get("io").to(chat.members).emit("messageReactionsUpdated", {
-    chatId: String(chatId),
-    messageId: String(message._id),
-    reactions,
-  });
+  req.app
+    .get("io")
+    .to(chat.members)
+    .emit("messageReactionsUpdated", {
+      chatId: String(chatId),
+      messageId: String(message._id),
+      reactions,
+    });
   res.json({ messageId: String(message._id), reactions });
 };
 
@@ -306,13 +334,16 @@ const updateMessageFlag = async (req, res) => {
   const result = await Message.updateOne(query, update);
   assert(result.matchedCount, "Message not found", 404);
 
-  req.app.get("io").to(String(me)).emit("messageFlagUpdated", {
-    chatId: String(chatId),
-    messageId,
-    userId: String(me),
-    flag,
-    enabled,
-  });
+  req.app
+    .get("io")
+    .to(String(me))
+    .emit("messageFlagUpdated", {
+      chatId: String(chatId),
+      messageId,
+      userId: String(me),
+      flag,
+      enabled,
+    });
   res.json({ messageId, flag, enabled });
 };
 
@@ -371,10 +402,13 @@ const openViewOnce = async (req, res) => {
     fail("This media could not be opened", 409);
   }
 
-  req.app.get("io").to(String(message.senderId)).emit("viewOnceOpened", {
-    chatId: String(chatId),
-    messageId: String(message._id),
-  });
+  req.app
+    .get("io")
+    .to(String(message.senderId))
+    .emit("viewOnceOpened", {
+      chatId: String(chatId),
+      messageId: String(message._id),
+    });
   res
     .set("Cache-Control", "private, no-store")
     .json({ mediaUrl: message.mediaUrl, mediaType: message.mediaType });
@@ -409,19 +443,25 @@ const deleteMessage = async (req, res) => {
       message.deletedBy = me;
       await message.save();
     }
-    req.app.get("io").to(chat.members).emit("messageDeleted", {
-      chatId: String(chatId),
-      messageId: messageIdString,
-      scope,
-    });
+    req.app
+      .get("io")
+      .to(chat.members)
+      .emit("messageDeleted", {
+        chatId: String(chatId),
+        messageId: messageIdString,
+        scope,
+      });
   } else {
     await Message.updateOne(query, { $addToSet: { deletedFor: me } });
-    req.app.get("io").to(String(me)).emit("messageDeleted", {
-      chatId: String(chatId),
-      messageId: messageIdString,
-      scope,
-      userId: String(me),
-    });
+    req.app
+      .get("io")
+      .to(String(me))
+      .emit("messageDeleted", {
+        chatId: String(chatId),
+        messageId: messageIdString,
+        scope,
+        userId: String(me),
+      });
   }
 
   res.json({ messageId: messageIdString, scope });
@@ -431,6 +471,7 @@ module.exports = {
   getChats,
   getMessages,
   sendMessage,
+  clearChatHistory,
   updateReaction,
   updateMessageFlag,
   openViewOnce,

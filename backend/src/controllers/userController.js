@@ -40,11 +40,17 @@ const authenticate = async (req, res) => {
 };
 
 const getAllUsers = async (req, res) =>
-  res.json(await User.find({ _id: { $ne: req.user._id } }).select("-password"));
+  res.json(
+    await User.find({ _id: { $ne: req.user._id } }).select(
+      "-password -blockedUsers",
+    ),
+  );
 
 const getUserById = async (req, res) => {
   assertObjectId(req.params.id, "user id");
-  const user = await User.findById(req.params.id).select("-password");
+  const user = await User.findById(req.params.id).select(
+    "-password -blockedUsers",
+  );
   assert(user, "User not found", 404);
   res.json(user);
 };
@@ -61,7 +67,7 @@ const updateUser = async (req, res) => {
       req.user._id,
       { fullName, profilePhoto, statusMessage },
       { new: true, runValidators: true },
-    ).select("-password"),
+    ).select("-password -blockedUsers"),
   );
 };
 
@@ -71,6 +77,29 @@ const deleteUser = async (req, res) => {
   res.json({ message: "Deleted" });
 };
 
+const updateBlockedUser = async (req, res) => {
+  const peerId = assertObjectId(req.params.id, "user id");
+  assert(String(peerId) !== String(req.user._id), "You cannot block yourself");
+  assert(typeof req.body.blocked === "boolean", "Invalid block status");
+  const peer = await User.findById(peerId).select("blockedUsers");
+  assert(peer, "User not found", 404);
+
+  await User.updateOne(
+    { _id: req.user._id },
+    req.body.blocked
+      ? { $addToSet: { blockedUsers: peerId } }
+      : { $pull: { blockedUsers: peerId } },
+  );
+  const meBlockedPeer = req.body.blocked;
+  const peerBlockedMe = (peer.blockedUsers || []).some(
+    (userId) => String(userId) === String(req.user._id),
+  );
+  res.json({
+    blocked: meBlockedPeer,
+    chatBlocked: meBlockedPeer || peerBlockedMe,
+  });
+};
+
 module.exports = {
   addUser,
   authenticate,
@@ -78,4 +107,5 @@ module.exports = {
   getUserById,
   updateUser,
   deleteUser,
+  updateBlockedUser,
 };

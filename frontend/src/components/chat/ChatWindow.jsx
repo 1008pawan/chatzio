@@ -24,6 +24,7 @@ import {
   IconSwitchHorizontal,
   IconDotsVertical,
   IconTrash,
+  IconBan,
   IconArrowBackUp,
   IconCopy,
   IconShare3,
@@ -109,6 +110,8 @@ const ChatWindow = () => {
   const [isRecording, setIsRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [updatingBlock, setUpdatingBlock] = useState(false);
   const [showAddMembers, setShowAddMembers] = useState(false);
   const [availableUsers, setAvailableUsers] = useState([]);
   const [selectedMembers, setSelectedMembers] = useState([]);
@@ -132,6 +135,7 @@ const ChatWindow = () => {
   const attachmentPicker = useRef(null);
   const emojiPicker = useRef(null);
   const messageMenuRef = useRef(null);
+  const chatMenuRef = useRef(null);
   const reactionPickerRef = useRef(null);
   const dragDepth = useRef(0);
 
@@ -232,6 +236,12 @@ const ChatWindow = () => {
         );
       }
     };
+    const onChatHistoryCleared = ({ chatId } = {}) => {
+      if (String(chatId) !== String(id)) return;
+      setMessages([]);
+      setViewingOnce(null);
+      setReplyToMessage(null);
+    };
     const onMessageReactionsUpdated = ({
       chatId,
       messageId,
@@ -275,6 +285,7 @@ const ChatWindow = () => {
       .on("groupUpdated", onGroupUpdated)
       .on("viewOnceOpened", onViewOnceOpened)
       .on("messageDeleted", onMessageDeleted)
+      .on("chatHistoryCleared", onChatHistoryCleared)
       .on("messageReactionsUpdated", onMessageReactionsUpdated)
       .on("messageFlagUpdated", onMessageFlagUpdated);
     Promise.all([api.get("/message/chats"), api.get(`/message/${id}`)])
@@ -283,7 +294,7 @@ const ChatWindow = () => {
         setChat(list.data.find((c) => c._id === id));
         setMessages((live) => live.reduce(add, res.data.messages));
       })
-      .catch(() => active && toast.error("Chat load nahi hua"));
+      .catch(() => active && toast.error("Could not load chat"));
     return () => {
       active = false;
       socket
@@ -292,10 +303,28 @@ const ChatWindow = () => {
         .off("groupUpdated", onGroupUpdated)
         .off("viewOnceOpened", onViewOnceOpened)
         .off("messageDeleted", onMessageDeleted)
+        .off("chatHistoryCleared", onChatHistoryCleared)
         .off("messageReactionsUpdated", onMessageReactionsUpdated)
         .off("messageFlagUpdated", onMessageFlagUpdated);
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!chatMenuOpen) return;
+    const closeOnOutsideClick = (event) => {
+      if (!chatMenuRef.current?.contains(event.target))
+        setChatMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setChatMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [chatMenuOpen]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView();
@@ -507,6 +536,10 @@ const ChatWindow = () => {
     e.preventDefault();
     const message = text.trim();
     if (!message) return;
+    if (chat?.isBlocked && !chat.isGroup) {
+      toast.error("Messaging is unavailable for this chat");
+      return;
+    }
     const reply = replyToMessage;
     setText("");
     setReplyToMessage(null);
@@ -516,10 +549,10 @@ const ChatWindow = () => {
         ...(reply ? { replyTo: reply._id } : {}),
       });
       setMessages((p) => add(p, data));
-    } catch {
+    } catch (error) {
       setText((current) => current || message);
       setReplyToMessage((current) => current || reply);
-      toast.error("Message send nahi hua");
+      toast.error(error.response?.data?.message || "Message could not be sent");
     }
   };
 
@@ -704,10 +737,64 @@ const ChatWindow = () => {
     }
   };
 
+  const clearChatHistory = async () => {
+    if (
+      !window.confirm(
+        "Clear this chat's history for you? Other participants will still have their messages.",
+      )
+    )
+      return;
+    setChatMenuOpen(false);
+    try {
+      await api.delete(`/message/${id}/history`);
+      setMessages([]);
+      setViewingOnce(null);
+      setReplyToMessage(null);
+      toast.success("Chat history cleared");
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Chat history could not be cleared",
+      );
+    }
+  };
+
+  const toggleBlock = async () => {
+    if (!chat || chat.isGroup || updatingBlock) return;
+    const blocked = !chat.isBlockedByMe;
+    if (
+      blocked &&
+      !window.confirm(`Block ${chat.name}? You won't be able to message or call each other.`)
+    )
+      return;
+    setUpdatingBlock(true);
+    setChatMenuOpen(false);
+    try {
+      const { data } = await api.patch(`/user/block/${id}`, { blocked });
+      setChat((current) =>
+        current
+          ? {
+              ...current,
+              isBlockedByMe: data.blocked,
+              isBlocked: data.chatBlocked,
+            }
+          : current,
+      );
+      toast.success(blocked ? `${chat.name} blocked` : `${chat.name} unblocked`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Block status could not be changed");
+    } finally {
+      setUpdatingBlock(false);
+    }
+  };
+
   const sendMediaFile = async (file, options = {}) => {
     if (!file) return;
+    if (chat?.isBlocked && !chat.isGroup) {
+      toast.error("Messaging is unavailable for this chat");
+      return;
+    }
     if (file.size > 25 * 1024 * 1024) {
-      toast.error("File 25 MB se chhoti honi chahiye");
+      toast.error("File must be 25 MB or smaller");
       return;
     }
 
@@ -755,7 +842,7 @@ const ChatWindow = () => {
       );
       if (sendViewOnce) setViewOnceNext(false);
     } catch (error) {
-      toast.error(error.response?.data?.message || "File send nahi hui");
+      toast.error(error.response?.data?.message || "File could not be sent");
     } finally {
       setUploading(false);
     }
@@ -903,7 +990,7 @@ const ChatWindow = () => {
         if (totalSize > 25 * 1024 * 1024 && nextRecorder.state === "recording") {
           recordingCancelled.current = true;
           nextRecorder.stop();
-          toast.error("Video 25 MB se chhoti honi chahiye");
+          toast.error("Video must be 25 MB or smaller");
         }
       };
       nextRecorder.onstop = () => {
@@ -1037,10 +1124,11 @@ const ChatWindow = () => {
               type="button"
               aria-label="Start voice call"
               title="Start voice call"
+              disabled={chat.isBlocked}
               onClick={() =>
                 void startCall({ chatId: id, chatName: chat.name, mode: "voice" })
               }
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] sm:size-10"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-10"
             >
               <IconPhone size={20} />
             </button>
@@ -1048,10 +1136,11 @@ const ChatWindow = () => {
               type="button"
               aria-label="Start video call"
               title="Start video call"
+              disabled={chat.isBlocked}
               onClick={() =>
                 void startCall({ chatId: id, chatName: chat.name, mode: "video" })
               }
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] sm:size-10"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-10"
             >
               <IconVideo size={20} />
             </button>
@@ -1075,6 +1164,40 @@ const ChatWindow = () => {
                 <IconX size={19} />
               </button>
             )}
+            <div ref={chatMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-label="Chat options"
+                aria-expanded={chatMenuOpen}
+                onClick={() => setChatMenuOpen((open) => !open)}
+                className="flex size-9 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--surface-hover)] sm:size-10"
+              >
+                <IconDotsVertical size={20} />
+              </button>
+              {chatMenuOpen && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-56 rounded-2xl border border-[var(--border)] bg-[var(--sidebar)] p-1.5 text-[var(--text)] shadow-2xl">
+                  {!chat.isGroup && (
+                    <button
+                      type="button"
+                      disabled={updatingBlock}
+                      onClick={() => void toggleBlock()}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                    >
+                      <IconBan size={18} className="text-[var(--muted)]" />
+                      {chat.isBlockedByMe ? "Unblock contact" : "Block contact"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void clearChatHistory()}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-red-500 hover:bg-[var(--surface-hover)]"
+                  >
+                    <IconTrash size={18} />
+                    Clear chat history
+                  </button>
+                </div>
+              )}
+            </div>
           </>
         )}
         {chat?.isGroup && showMembers && (
@@ -1679,6 +1802,11 @@ const ChatWindow = () => {
           </button>
         </div>
       )}
+      {chat?.isBlocked && !chat.isGroup ? (
+        <div className="border-t border-[var(--border)] bg-[var(--sidebar)] px-4 py-4 text-center text-sm text-[var(--muted)]">
+          Messaging and calling are unavailable for this chat.
+        </div>
+      ) : (
       <form
         onSubmit={send}
         className="px-2 py-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex gap-1.5 sm:gap-2 items-center"
@@ -1849,6 +1977,7 @@ const ChatWindow = () => {
           )}
         </button>
       </form>
+      )}
       {forwardingMessage && (
         <div
           role="dialog"

@@ -9,5 +9,6 @@ router.use(auth);
 router.get("/getall", userController.getAllUsers);
 router.get("/getbyid/:id", userController.getUserById);
 router.put("/update/:id", userController.updateUser);
+router.patch("/block/:id", userController.updateBlockedUser);
 router.delete("/delete/:id", userController.deleteUser);
 module.exports = router;

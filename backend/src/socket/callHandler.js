@@ -4,6 +4,7 @@ const Group = require("../models/groupModel");
 const CallHistory = require("../models/callHistoryModel");
 const { isObjectId } = require("../utils/validation");
 const buildCallHistory = require("../utils/buildCallHistory");
+const assertChatNotBlocked = require("../utils/assertChatNotBlocked");
 
 const MAX_CALL_PARTICIPANTS = 5;
 const CALL_RING_TIMEOUT_MS = 45_000;
@@ -33,6 +34,7 @@ const loadCallMembers = async (chatId, callerId) => {
     if (String(chatId) === String(callerId)) return null;
     const recipient = await User.findById(chatId).select("_id").lean();
     if (!recipient) return null;
+    await assertChatNotBlocked(callerId, recipient._id);
     memberIds = [String(callerId), String(recipient._id)];
   }
 
@@ -149,13 +151,19 @@ const createCallHandler = (io) => {
         });
       } catch (error) {
         console.error("Could not start call:", error);
-        reply(ack, { ok: false, error: "Call could not be started" });
+        reply(ack, {
+          ok: false,
+          error:
+            error.statusCode === 403
+              ? error.message
+              : "Call could not be started",
+        });
       } finally {
         if (reserved) startingCalls.delete(String(chatId));
       }
     });
 
-    socket.on("call:join", ({ callId } = {}, ack) => {
+    socket.on("call:join", async ({ callId } = {}, ack) => {
       const call = activeCalls.get(callId);
       const participantId = String(userId);
       if (!call || !call.members.has(participantId))
@@ -163,6 +171,24 @@ const createCallHandler = (io) => {
           ok: false,
           error: "This call is no longer available",
         });
+      if (!call.isGroup) {
+        const peerId = [...call.members.keys()].find(
+          (memberId) => memberId !== participantId,
+        );
+        try {
+          await assertChatNotBlocked(call.callerId, peerId);
+        } catch (error) {
+          if (error.statusCode !== 403)
+            console.error("Could not verify call access:", error);
+          return reply(ack, {
+            ok: false,
+            error:
+              error.statusCode === 403
+                ? error.message
+                : "Call access could not be verified",
+          });
+        }
+      }
       const existing = call.participants.get(participantId);
       if (existing && existing.socketId !== socket.id)
         return reply(ack, {

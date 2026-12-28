@@ -42,6 +42,11 @@ const userSchema = new Schema(
       type: [mongoose.Schema.Types.ObjectId],
       ref: "group",
     },
+    blockedUsers: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "User",
+      default: [],
+    },
   },
   { timestamps: true },
 );

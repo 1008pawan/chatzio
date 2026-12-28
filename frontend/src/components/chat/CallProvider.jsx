@@ -16,12 +16,13 @@ import {
   IconPhoneOff,
   IconVideo,
   IconVideoOff,
+  IconVolume,
+  IconVolumeOff,
 } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import { getSocket, getUserId } from "@/lib/api";
 
 const CallContext = createContext(null);
-const MAX_CALL_PARTICIPANTS = 5;
 
 const request = (socket, event, payload) =>
   new Promise((resolve, reject) => {
@@ -52,6 +53,8 @@ export function CallProvider({ children }) {
   const [remoteStreams, setRemoteStreams] = useState({});
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
   const callRef = useRef(null);
   const localStreamRef = useRef(null);
   const peerConnections = useRef(new Map());
@@ -148,6 +151,7 @@ export function CallProvider({ children }) {
     setRemoteStreams({});
     setMuted(false);
     setCameraOff(false);
+    setSpeakerMuted(false);
     replaceCall(null);
   }, [replaceCall, stopIncomingRingtone]);
 
@@ -193,8 +197,13 @@ export function CallProvider({ children }) {
         }));
     };
     connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "connected")
-        updateCall({ status: "connected" });
+      if (connection.connectionState === "connected") {
+        const current = callRef.current;
+        updateCall({
+          status: "connected",
+          connectedAt: current?.connectedAt || Date.now(),
+        });
+      }
       if (connection.connectionState === "failed") {
         updateCall({ status: "failed" });
         toast.error("Call connection failed. Check your network and ICE settings.");
@@ -395,6 +404,10 @@ export function CallProvider({ children }) {
     setCameraOff(nextCameraOff);
   }, [cameraOff]);
 
+  const toggleSpeaker = useCallback(() => {
+    setSpeakerMuted((muted) => !muted);
+  }, []);
+
   useEffect(() => {
     if (!getUserId()) return;
     const socket = getSocket();
@@ -511,6 +524,18 @@ export function CallProvider({ children }) {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [call?.callId, leaveCall]);
 
+  useEffect(() => {
+    if (!call?.connectedAt) {
+      setCallSeconds(0);
+      return;
+    }
+    const updateDuration = () =>
+      setCallSeconds(Math.floor((Date.now() - call.connectedAt) / 1000));
+    updateDuration();
+    const interval = window.setInterval(updateDuration, 1000);
+    return () => window.clearInterval(interval);
+  }, [call?.callId, call?.connectedAt]);
+
   const remoteParticipants =
     call?.participants?.filter(
       (participant) => participant.userId !== String(getUserId()),
@@ -524,68 +549,59 @@ export function CallProvider({ children }) {
           role="dialog"
           aria-modal="true"
           aria-label={call.status === "ringing" ? "Incoming call" : "Call"}
-          onClick={() => void leaveCall()}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3 sm:p-6"
+          className="fixed inset-0 z-[120] flex h-dvh flex-col overflow-hidden bg-[#081116] text-white"
         >
           <section
-            onClick={(event) => event.stopPropagation()}
-            className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--sidebar)] text-[var(--text)] shadow-2xl"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <header className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3 sm:px-6">
+            <header className="z-10 flex min-h-16 items-center justify-center px-16 py-3 text-center">
               <div className="min-w-0">
-                <h2 className="truncate font-semibold">
+                <h2 className="truncate text-base font-semibold">
+                  {call.chatName || call.callerName || "Chatzio call"}
+                </h2>
+                <p className="mt-0.5 text-xs text-white/65">
                   {call.status === "ringing"
                     ? `Incoming ${call.mode} call`
-                    : `${call.mode === "video" ? "Video" : "Voice"} call`}
-                </h2>
-                <p className="truncate text-xs text-[var(--muted)]">
-                  {call.chatName || call.callerName || "Chatzio call"}
+                    : call.status === "connected"
+                      ? `${String(Math.floor(callSeconds / 60)).padStart(2, "0")}:${String(callSeconds % 60).padStart(2, "0")}`
+                      : call.status === "failed"
+                        ? "Connection failed"
+                        : call.isCaller
+                          ? "Calling..."
+                          : "Connecting..."}
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-[var(--surface)] px-3 py-1 text-xs text-[var(--muted)]">
-                {call.status === "ringing"
-                  ? "Ringing"
-                  : call.status === "connected"
-                    ? "Connected"
-                    : call.status === "failed"
-                      ? "Connection failed"
-                      : call.isCaller
-                        ? "Calling..."
-                        : "Connecting..."}
-              </span>
             </header>
 
             {call.status === "ringing" ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-5 p-8 text-center">
-                <div className="flex size-24 items-center justify-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
-                  {call.mode === "video" ? (
-                    <IconVideo size={38} />
-                  ) : (
-                    <IconPhone size={38} />
-                  )}
+                <div className="flex size-36 items-center justify-center rounded-full bg-[#dce3e8] text-5xl font-semibold text-[#56636d] shadow-xl">
+                  {(call.callerName || call.chatName || "?")
+                    .slice(0, 1)
+                    .toUpperCase()}
                 </div>
-                <div>
+                <div className="text-white">
                   <p className="text-xl font-semibold">
                     {call.callerName || "Someone"} is calling
                   </p>
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    {call.chatName || "Chat"}
+                  <p className="mt-1 text-sm text-white/60">
+                    {call.mode === "video" ? "Video call" : "Voice call"}
                   </p>
                 </div>
                 <div className="flex items-center gap-8">
                   <button
                     type="button"
-                    onClick={leaveCall}
+                    onClick={() => void leaveCall()}
                     aria-label="Decline call"
-                    className="flex size-14 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
+                    className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700"
                   >
                     <IconPhoneOff size={23} />
                   </button>
                   <button
                     type="button"
-                    onClick={acceptCall}
+                    onClick={() => void acceptCall()}
                     aria-label="Accept call"
-                    className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600"
+                    className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white transition hover:bg-emerald-600"
                   >
                     {call.mode === "video" ? (
                       <IconVideo size={23} />
@@ -597,113 +613,139 @@ export function CallProvider({ children }) {
               </div>
             ) : (
               <>
-                <div className="grid min-h-56 flex-1 grid-cols-1 gap-3 overflow-y-auto bg-black/5 p-3 sm:grid-cols-2 sm:p-5">
+                <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#0b151a]">
+                  {remoteParticipants.length ? (
+                    <div className={`grid size-full gap-1 ${remoteParticipants.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                      {remoteParticipants.map((participant) => {
+                        const stream = remoteStreams[participant.userId];
+                        return (
+                          <div
+                            key={participant.userId}
+                            className="relative flex min-h-0 items-center justify-center overflow-hidden bg-[#172329]"
+                          >
+                            {call.mode === "video" && stream ? (
+                              <video
+                                autoPlay
+                                playsInline
+                                muted={speakerMuted}
+                                ref={(element) => {
+                                  if (element && element.srcObject !== stream)
+                                    element.srcObject = stream;
+                                }}
+                                className="absolute inset-0 size-full object-cover"
+                              />
+                            ) : call.mode === "voice" && stream ? (
+                              <audio
+                                autoPlay
+                                muted={speakerMuted}
+                                ref={(element) => {
+                                  if (element && element.srcObject !== stream)
+                                    element.srcObject = stream;
+                                }}
+                              />
+                            ) : null}
+                            {(call.mode !== "video" || !stream) && (
+                              <div className="flex size-36 items-center justify-center rounded-full bg-[#dce3e8] text-5xl font-semibold text-[#56636d]">
+                                {(participant.name || "?")
+                                  .slice(0, 1)
+                                  .toUpperCase()}
+                              </div>
+                            )}
+                            <span className="absolute bottom-4 left-4 rounded-full bg-black/55 px-3 py-1.5 text-sm text-white">
+                              {participant.name || "Participant"}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-4 text-center">
+                      <div className="flex size-40 items-center justify-center rounded-full bg-[#dce3e8] text-6xl font-semibold text-[#56636d] shadow-xl">
+                        {(call.chatName || call.callerName || "?")
+                          .slice(0, 1)
+                          .toUpperCase()}
+                      </div>
+                      <p className="text-sm text-white/65">
+                        Waiting for someone to join...
+                      </p>
+                    </div>
+                  )}
                   {call.mode === "video" && localStream && (
-                    <div className="relative min-h-48 overflow-hidden rounded-2xl bg-black">
-                      <video
-                        autoPlay
-                        muted
-                        playsInline
-                        ref={(element) => {
-                          if (element && element.srcObject !== localStream)
-                            element.srcObject = localStream;
-                        }}
-                        className="size-full object-cover"
-                      />
-                      <span className="absolute bottom-3 left-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+                    <div className="absolute right-4 top-4 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-[#172329] shadow-xl sm:right-6 sm:top-6 sm:h-44 sm:w-32">
+                      {!cameraOff ? (
+                        <video
+                          autoPlay
+                          muted
+                          playsInline
+                          ref={(element) => {
+                            if (element && element.srcObject !== localStream)
+                              element.srcObject = localStream;
+                          }}
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex size-full items-center justify-center text-xs text-white/70">
+                          Camera off
+                        </div>
+                      )}
+                      <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[10px] text-white">
                         You{muted ? " · muted" : ""}
                       </span>
                     </div>
                   )}
-                  {remoteParticipants.map((participant) => {
-                    const stream = remoteStreams[participant.userId];
-                    return (
-                      <div
-                        key={participant.userId}
-                        className="relative flex min-h-48 items-center justify-center overflow-hidden rounded-2xl bg-[var(--surface)]"
-                      >
-                        {call.mode === "video" && stream ? (
-                          <video
-                            autoPlay
-                            playsInline
-                            ref={(element) => {
-                              if (element && element.srcObject !== stream)
-                                element.srcObject = stream;
-                            }}
-                            className="absolute inset-0 size-full object-cover"
-                          />
-                        ) : call.mode === "voice" && stream ? (
-                          <audio
-                            autoPlay
-                            ref={(element) => {
-                              if (element && element.srcObject !== stream)
-                                element.srcObject = stream;
-                            }}
-                          />
-                        ) : null}
-                        {(call.mode !== "video" || !stream) && (
-                          <span className="text-4xl font-semibold text-[var(--accent)]">
-                            {participant.name?.slice(0, 1)?.toUpperCase() || "?"}
-                          </span>
-                        )}
-                        <span className="absolute bottom-3 left-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
-                          {participant.name || "Participant"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {!remoteParticipants.length && (
-                    <div className="col-span-full flex min-h-48 items-center justify-center text-sm text-[var(--muted)]">
-                      Waiting for someone to join...
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[var(--border)] p-4">
-                  <button
-                    type="button"
-                    onClick={toggleMicrophone}
-                    aria-label={muted ? "Turn microphone on" : "Mute microphone"}
-                    aria-pressed={muted}
-                    className={`flex size-12 items-center justify-center rounded-full ${muted ? "bg-red-500 text-white" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}
-                  >
-                    {muted ? (
-                      <IconMicrophoneOff size={21} />
-                    ) : (
-                      <IconMicrophone size={21} />
-                    )}
-                  </button>
+                </main>
+                <footer className="flex min-h-24 flex-wrap items-center justify-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:gap-6">
                   {call.mode === "video" && (
                     <button
                       type="button"
                       onClick={toggleCamera}
                       aria-label={cameraOff ? "Turn camera on" : "Turn camera off"}
                       aria-pressed={cameraOff}
-                      className={`flex size-12 items-center justify-center rounded-full ${cameraOff ? "bg-red-500 text-white" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}
+                      className={`flex size-12 items-center justify-center rounded-full transition sm:size-14 ${cameraOff ? "bg-red-500 text-white" : "bg-white text-[#172329] hover:bg-white/85"}`}
                     >
                       {cameraOff ? (
-                        <IconVideoOff size={21} />
+                        <IconVideoOff size={22} />
                       ) : (
-                        <IconVideo size={21} />
+                        <IconVideo size={22} />
                       )}
                     </button>
                   )}
                   <button
                     type="button"
-                    onClick={leaveCall}
-                    aria-label={
-                      call.isCaller ? "End call for everyone" : "Leave call"
-                    }
-                    title={
-                      call.isCaller ? "End call for everyone" : "Leave call"
-                    }
-                    className="flex size-12 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
+                    onClick={toggleSpeaker}
+                    aria-label={speakerMuted ? "Turn speaker on" : "Mute speaker"}
+                    aria-pressed={speakerMuted}
+                    className={`flex size-12 items-center justify-center rounded-full transition sm:size-14 ${speakerMuted ? "bg-red-500 text-white" : "bg-white text-[#172329] hover:bg-white/85"}`}
                   >
-                    <IconPhoneOff size={21} />
+                    {speakerMuted ? (
+                      <IconVolumeOff size={22} />
+                    ) : (
+                      <IconVolume size={22} />
+                    )}
                   </button>
-                  <p className="w-full text-center text-xs text-[var(--muted)]">
-                    Up to {MAX_CALL_PARTICIPANTS} people per call
-                  </p>
-                </div>
+                  <button
+                    type="button"
+                    onClick={toggleMicrophone}
+                    aria-label={muted ? "Turn microphone on" : "Mute microphone"}
+                    aria-pressed={muted}
+                    className={`flex size-12 items-center justify-center rounded-full transition sm:size-14 ${muted ? "bg-red-500 text-white" : "bg-white/15 text-white hover:bg-white/25"}`}
+                  >
+                    {muted ? (
+                      <IconMicrophoneOff size={22} />
+                    ) : (
+                      <IconMicrophone size={22} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void leaveCall()}
+                    aria-label={call.isCaller ? "End call for everyone" : "Leave call"}
+                    title={call.isCaller ? "End call for everyone" : "Leave call"}
+                    className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 sm:size-16"
+                  >
+                    <IconPhoneOff size={24} />
+                  </button>
+                </footer>
               </>
             )}
           </section>
