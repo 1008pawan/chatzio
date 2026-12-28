@@ -30,6 +30,12 @@ const errorHandler = (error, req, res, next) => {
   } else if (error?.type === "entity.too.large") {
     statusCode = 413;
     message = "Request body is too large";
+  } else if (error?.name === "MulterError") {
+    statusCode = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    message =
+      error.code === "LIMIT_FILE_SIZE"
+        ? "Files must be 50 MB or smaller"
+        : "File upload failed";
   }
 
   if (statusCode >= 500) console.error(error);

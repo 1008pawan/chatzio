@@ -56,7 +56,7 @@ const Login = () => {
 
   return (
     <main className="relative min-h-dvh bg-[var(--background)] text-[var(--text)] lg:grid lg:grid-cols-2">
-      <div className="fixed right-4 top-4 z-30 sm:right-6 sm:top-6">
+      <div className="fixed right-[calc(1rem+env(safe-area-inset-right))] top-[calc(1rem+env(safe-area-inset-top))] z-30 sm:right-[calc(1.5rem+env(safe-area-inset-right))] sm:top-[calc(1.5rem+env(safe-area-inset-top))]">
         <ThemeToggle />
       </div>
 

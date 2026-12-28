@@ -6,8 +6,10 @@ require("dotenv").config();
 require("./config/database");
 const { check } = require("./middleware/auth");
 const errorHandler = require("./middleware/errorHandler");
+const { apiRateLimit } = require("./middleware/rateLimit");
 const User = require("./models/userModel");
 const createCallHandler = require("./socket/callHandler");
+const expireMessages = require("./utils/expireMessages");
 
 const app = express();
 const server = http.createServer(app);
@@ -23,6 +25,20 @@ io.use((socket, next) => {
   }
 });
 const registerCallHandler = createCallHandler(io);
+let expiringMessages = false;
+const expireDueMessages = async () => {
+  if (expiringMessages) return;
+  expiringMessages = true;
+  try {
+    await expireMessages(io);
+  } catch (error) {
+    console.error("Could not expire disappearing messages:", error);
+  } finally {
+    expiringMessages = false;
+  }
+};
+setInterval(() => void expireDueMessages(), 1000);
+void expireDueMessages();
 
 io.on("connection", async (socket) => {
   const userId = socket.user._id;
@@ -43,12 +59,19 @@ io.on("connection", async (socket) => {
 app.set("io", io);
 
 app.use(cors({ origin }));
+app.use("/user", apiRateLimit);
+app.use("/message", apiRateLimit);
+app.use("/group", apiRateLimit);
+app.use("/status", apiRateLimit);
+app.use("/call", apiRateLimit);
+app.use("/upload", apiRateLimit);
 app.use(express.json({ limit: "1mb" }));
 app.use("/user", require("./routes/userRoutes"));
 app.use("/message", require("./routes/messageRoutes"));
 app.use("/group", require("./routes/groupRoutes"));
 app.use("/status", require("./routes/statusRoutes"));
 app.use("/call", require("./routes/callRoutes"));
+app.use("/upload", require("./routes/uploadRoutes"));
 // for default route
 app.get("/", (req, res) => res.send("Chatzio API"));
 app.use(errorHandler);

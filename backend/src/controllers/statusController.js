@@ -41,24 +41,24 @@ const createStatus = async (req, res) => {
 };
 
 const getStatuses = async (req, res) => {
-  const users = await User.find({ _id: { $ne: req.user._id } })
-    .select("fullName profilePhoto statusMessage isOnline lastSeen")
-    .lean();
-  const statuses = await Status.find({
-    userId: { $in: users.map((user) => user._id) },
-    expiresAt: { $gt: new Date() },
-  })
-    .populate("userId", "fullName profilePhoto")
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const mine = await Status.find({
-    userId: req.user._id,
-    expiresAt: { $gt: new Date() },
-  })
-    .sort({ createdAt: -1 })
-    .lean();
-  res.json({ mine, statuses, users });
+  const me = req.user._id;
+  const activeAfter = new Date();
+  const [users, statuses, mine] = await Promise.all([
+    User.find({ _id: { $ne: me } })
+      .select("fullName profilePhoto statusMessage isOnline lastSeen")
+      .lean(),
+    Status.find({
+      userId: { $ne: me },
+      expiresAt: { $gt: activeAfter },
+    })
+      .populate("userId", "fullName profilePhoto")
+      .sort({ createdAt: -1 })
+      .lean(),
+    Status.find({ userId: me, expiresAt: { $gt: activeAfter } })
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+  res.json({ mine, statuses: statuses.filter((status) => status.userId), users });
 };
 
 const deleteStatus = async (req, res) => {

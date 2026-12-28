@@ -14,6 +14,11 @@ const messageSchema = new mongoose.Schema(
       default: "text",
     },
     mediaName: { type: String, default: "", trim: true, maxlength: 255 },
+    isSystemMessage: { type: Boolean, default: false },
+    autoDeleteOnRead: { type: Boolean, default: false },
+    deliveredAt: { type: Date, default: null },
+    seenAt: { type: Date, default: null },
+    deleteAt: { type: Date, default: null },
     replyTo: id("Message"),
     isForwarded: { type: Boolean, default: false },
     reactions: [
@@ -33,5 +38,10 @@ const messageSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+messageSchema.index({ deleteAt: 1 });
+messageSchema.index({ senderId: 1, createdAt: -1 });
+messageSchema.index({ receiverId: 1, createdAt: -1 });
+messageSchema.index({ groupId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Message", messageSchema);

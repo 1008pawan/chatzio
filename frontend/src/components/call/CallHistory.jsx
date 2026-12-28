@@ -16,7 +16,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import toast from "react-hot-toast";
-import { api, getSocket } from "@/lib/api";
+import { api, getChatList, getSocket } from "@/lib/api";
 import { useCalls } from "../chat/CallProvider";
 import Avatar from "../chat/Avatar";
 
@@ -165,7 +165,7 @@ export default function CallHistory() {
     setContactSearch("");
     setLoadingContacts(true);
     try {
-      const { data } = await api.get("/message/chats");
+      const { data } = await getChatList();
       setContacts(data);
     } catch (loadError) {
       console.error("Could not load contacts for a call:", loadError);
@@ -220,7 +220,7 @@ export default function CallHistory() {
       <aside
         className={`${selectedCall ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] md:w-[410px]`}
       >
-        <header className="flex h-16 shrink-0 items-center justify-between px-5">
+        <header className="flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -252,7 +252,7 @@ export default function CallHistory() {
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
           />
         </label>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           {loading ? (
             <div className="flex justify-center py-12">
               <span className="size-5 animate-spin rounded-full border-2 border-[var(--accent)]/30 border-t-[var(--accent)]" />
@@ -377,7 +377,7 @@ export default function CallHistory() {
       >
         {selectedCall ? (
           <>
-            <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border)] px-4 sm:px-6">
+            <header className="flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center justify-between border-b border-[var(--border)] px-4 pt-[env(safe-area-inset-top)] sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
@@ -398,7 +398,7 @@ export default function CallHistory() {
                 <IconX size={20} />
               </button>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
               <section className="mx-auto max-w-4xl overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--sidebar)]">
                 <header className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-6">
                   <Avatar

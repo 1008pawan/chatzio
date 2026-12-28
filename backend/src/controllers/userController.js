@@ -42,14 +42,14 @@ const authenticate = async (req, res) => {
 const getAllUsers = async (req, res) =>
   res.json(
     await User.find({ _id: { $ne: req.user._id } }).select(
-      "-password -blockedUsers",
+      "-password -blockedUsers -archivedChats -pinnedChats -favoriteChats -mutedChats -unreadChats -lockedChats -chatLockPinHash -chatLists",
     ),
   );
 
 const getUserById = async (req, res) => {
   assertObjectId(req.params.id, "user id");
   const user = await User.findById(req.params.id).select(
-    "-password -blockedUsers",
+    "-password -blockedUsers -archivedChats -pinnedChats -favoriteChats -mutedChats -unreadChats -lockedChats -chatLockPinHash -chatLists",
   );
   assert(user, "User not found", 404);
   res.json(user);
@@ -67,8 +67,30 @@ const updateUser = async (req, res) => {
       req.user._id,
       { fullName, profilePhoto, statusMessage },
       { new: true, runValidators: true },
-    ).select("-password -blockedUsers"),
+    ).select(
+      "-password -blockedUsers -archivedChats -pinnedChats -favoriteChats -mutedChats -unreadChats -lockedChats -chatLockPinHash -chatLists",
+    ),
   );
+};
+
+const updateChatLockPin = async (req, res) => {
+  const { pin, currentPin } = req.body;
+  assert(
+    typeof pin === "string" && /^\d{4,8}$/.test(pin),
+    "PIN must contain 4 to 8 digits",
+  );
+  const user = await User.findById(req.user._id).select("+chatLockPinHash");
+  assert(user, "User not found", 404);
+  if (user.chatLockPinHash)
+    assert(
+      typeof currentPin === "string" &&
+        verify(currentPin, user.chatLockPinHash),
+      "Current PIN is incorrect",
+      401,
+    );
+  user.chatLockPinHash = hash(pin);
+  await user.save();
+  res.json({ configured: true });
 };
 
 const deleteUser = async (req, res) => {
@@ -106,6 +128,7 @@ module.exports = {
   getAllUsers,
   getUserById,
   updateUser,
+  updateChatLockPin,
   deleteUser,
   updateBlockedUser,
 };

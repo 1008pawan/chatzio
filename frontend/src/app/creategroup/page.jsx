@@ -9,7 +9,6 @@ import {
   IconUsersGroup,
   IconX,
 } from "@tabler/icons-react";
-import axios from "axios";
 import { useEffect, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { useRouter } from "next/navigation";
@@ -35,18 +34,20 @@ const Page = () => {
     setUploading(true);
     const fd = new FormData();
     fd.append("file", file);
-    fd.append("upload_preset", "MERN_2:00");
-    fd.append("cloud_name", "db6fbsnho");
 
-    axios
-      .post("https://api.cloudinary.com/v1_1/db6fbsnho/image/upload", fd)
+    api
+      .post("/upload", fd)
       .then((result) => {
-        toast.success("File uploaded successfully");
+        toast.success(
+          result.data.compressed
+            ? "Group photo compressed and uploaded"
+            : "Group photo uploaded successfully",
+        );
         setGroupAvatar(result.data.secure_url);
         setUploading(false);
       })
       .catch((err) => {
-        toast.error("Failed to upload file");
+        toast.error(err.response?.data?.message || "Failed to upload file");
         console.error("Upload error:", err);
         setUploading(false);
       });
@@ -129,7 +130,7 @@ const Page = () => {
     <div className="w-full h-dvh flex overflow-hidden bg-[var(--background)]">
       <Sidebar hideOnMobile />
       <main className="relative flex-1 min-w-0 flex flex-col bg-[var(--sidebar)]">
-        <header className="h-20 px-5 md:px-8 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+        <header className="h-[calc(5rem+env(safe-area-inset-top))] shrink-0 px-5 pt-[env(safe-area-inset-top)] md:px-8 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
           <button
             onClick={() => router.push("/home")}
             aria-label="Back"
@@ -317,7 +318,7 @@ const Page = () => {
           </section>
         </div>
 
-        <footer className="h-20 shrink-0 px-5 md:px-8 border-t border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-end">
+        <footer className="h-[calc(5rem+env(safe-area-inset-bottom))] shrink-0 px-5 pb-[env(safe-area-inset-bottom)] md:px-8 border-t border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-end">
           <button
             onClick={handleCreateGroup}
             disabled={creating || uploading}

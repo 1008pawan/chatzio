@@ -1,5 +1,4 @@
 "use client";
-import axios from "axios";
 import { useFormik } from "formik";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -92,27 +91,32 @@ const Signup = () => {
     setUploading(true);
     const fd = new FormData();
     fd.append("file", file);
-    fd.append("upload_preset", "MERN_2:00");
-    fd.append("cloud_name", "db6fbsnho");
 
-    axios
-      .post("https://api.cloudinary.com/v1_1/db6fbsnho/image/upload", fd)
+    api
+      .post("/upload/profile-photo", fd)
       .then((result) => {
-        toast.success("File uploaded successfully");
-        setPreview(result.data.url);
-        updateForm.setFieldValue("profilePhoto", result.data.url);
+        toast.success(
+          result.data.compressed
+            ? "Profile photo compressed and uploaded"
+            : "Profile photo uploaded successfully",
+        );
+        setPreview(result.data.secure_url);
+        updateForm.setFieldValue("profilePhoto", result.data.secure_url);
         setUploading(false);
       })
-      .catch(() => {
-        toast.error("Failed to upload file");
-        setFormError("Profile photo upload failed. Please try again.");
+      .catch((error) => {
+        const message =
+          error.response?.data?.message ||
+          "Profile photo upload failed. Please try again.";
+        toast.error(message);
+        setFormError(message);
         setUploading(false);
       });
   };
 
   return (
     <main className="relative min-h-dvh bg-[var(--background)] text-[var(--text)] lg:grid lg:grid-cols-[0.9fr_1.1fr]">
-      <div className="fixed right-4 top-4 z-30 sm:right-6 sm:top-6">
+      <div className="fixed right-[calc(1rem+env(safe-area-inset-right))] top-[calc(1rem+env(safe-area-inset-top))] z-30 sm:right-[calc(1.5rem+env(safe-area-inset-right))] sm:top-[calc(1.5rem+env(safe-area-inset-top))]">
         <ThemeToggle />
       </div>
 
@@ -233,7 +237,7 @@ const Signup = () => {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="fullName"

@@ -47,8 +47,47 @@ const userSchema = new Schema(
       ref: "User",
       default: [],
     },
+    archivedChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    pinnedChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    favoriteChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    mutedChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    unreadChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    lockedChats: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    chatLockPinHash: {
+      type: String,
+      select: false,
+    },
+    chatLists: [
+      {
+        name: { type: String, required: true, trim: true, maxlength: 40 },
+        chatIds: {
+          type: [mongoose.Schema.Types.ObjectId],
+          default: [],
+        },
+      },
+    ],
   },
   { timestamps: true },
 );
+
+userSchema.index({ username: 1 });
 
 module.exports = model("User", userSchema);

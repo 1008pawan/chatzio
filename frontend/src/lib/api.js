@@ -4,6 +4,17 @@ import { jwtDecode } from "jwt-decode";
 
 export const URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 export const api = axios.create({ baseURL: URL });
+let chatListRequest;
+export const getChatList = () => {
+  if (!chatListRequest) {
+    chatListRequest = api
+      .get("/message/chats")
+      .finally(() => {
+        chatListRequest = null;
+      });
+  }
+  return chatListRequest;
+};
 const token = () => localStorage.getItem("token");
 
 export const getUserId = () => {
@@ -15,12 +26,29 @@ export const getUserId = () => {
   }
 };
 
+export const getChatUnlockToken = (chatId) => {
+  const key = `chatzio-chat-unlock-${chatId}`;
+  const token = sessionStorage.getItem(key);
+  if (!token) return null;
+  try {
+    if (jwtDecode(token).exp * 1000 > Date.now()) return token;
+  } catch (error) {
+    console.warn("Stored chat unlock token is invalid:", error);
+  }
+  sessionStorage.removeItem(key);
+  return null;
+};
+
 let socket;
 export const getSocket = () =>
   (socket ||= io(URL, { auth: (cb) => cb({ token: token() }) }));
 
 export const logout = () => {
   localStorage.removeItem("token");
+  for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+    const key = sessionStorage.key(index);
+    if (key?.startsWith("chatzio-chat-unlock-")) sessionStorage.removeItem(key);
+  }
   socket?.disconnect();
   socket = null;
   window.location.href = "/login";
@@ -28,6 +56,9 @@ export const logout = () => {
 
 api.interceptors.request.use((c) => {
   if (token()) c.headers.Authorization = `Bearer ${token()}`;
+  const chatId = c.url?.match(/\/message\/([^/?]+)/)?.[1];
+  const unlockToken = chatId && getChatUnlockToken(chatId);
+  if (unlockToken) c.headers["x-chat-unlock-token"] = unlockToken;
   return c;
 });
 api.interceptors.response.use(null, (err) => {

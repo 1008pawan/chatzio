@@ -8,6 +8,12 @@ export const metadata = {
   description: "Stay close, share more, beautifully connected.",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
@@ -17,7 +23,7 @@ export default function RootLayout({ children }) {
           href="https://fonts.googleapis.com/css2?family=Geist&display=swap"
         />
       </head>
-      <body className="font-geist antialiased">
+      <body className="font-geist antialiased" suppressHydrationWarning>
         <ThemeProvider>
           <CallProvider>
             {children}

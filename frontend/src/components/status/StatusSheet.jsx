@@ -1,6 +1,5 @@
 "use client";
 
-import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -11,11 +10,6 @@ import {
   IconTrash,
   IconX,
   IconMusic,
-  IconPlayerPlay,
-  IconCrop,
-  IconMoodSmile,
-  IconSend,
-  IconArrowLeft,
   IconDotsVertical,
   IconCircleDashed,
   IconMessageCircle,
@@ -23,6 +17,8 @@ import {
 } from "@tabler/icons-react";
 import { api } from "@/lib/api";
 import Avatar from "../chat/Avatar";
+import StatusDraftEditor from "./StatusDraftEditor";
+import StatusViewer from "./StatusViewer";
 
 export default function StatusSheet({ open, onClose }) {
   const router = useRouter();
@@ -140,23 +136,12 @@ export default function StatusSheet({ open, onClose }) {
     try {
       const form = new FormData();
       form.append("file", draft.file);
-      form.append("upload_preset", "MERN_2:00");
-      form.append("cloud_name", "db6fbsnho");
-      const endpoint =
-        draft.kind === "video"
-          ? "https://api.cloudinary.com/v1_1/db6fbsnho/video/upload"
-          : "https://api.cloudinary.com/v1_1/db6fbsnho/image/upload";
-      const { data } = await axios.post(endpoint, form);
+      const { data } = await api.post("/upload", form);
       let musicUrl = "";
       if (draftMusic) {
         const musicForm = new FormData();
         musicForm.append("file", draftMusic.file);
-        musicForm.append("upload_preset", "MERN_2:00");
-        musicForm.append("cloud_name", "db6fbsnho");
-        const musicResult = await axios.post(
-          "https://api.cloudinary.com/v1_1/db6fbsnho/video/upload",
-          musicForm,
-        );
+        const musicResult = await api.post("/upload", musicForm);
         musicUrl = musicResult.data.secure_url;
       }
       await api.post("/status", {
@@ -179,9 +164,13 @@ export default function StatusSheet({ open, onClose }) {
       setEditorTool(null);
       setComposer(null);
       await load();
-      toast.success("Status shared");
-    } catch {
-      toast.error("Couldn't upload status");
+      toast.success(
+        data.compressed ? "Media compressed and status shared" : "Status shared",
+      );
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Couldn't upload status",
+      );
     } finally {
       setCreating(false);
     }
@@ -194,12 +183,7 @@ export default function StatusSheet({ open, onClose }) {
     try {
       const form = new FormData();
       form.append("file", file);
-      form.append("upload_preset", "MERN_2:00");
-      form.append("cloud_name", "db6fbsnho");
-      const { data } = await axios.post(
-        "https://api.cloudinary.com/v1_1/db6fbsnho/video/upload",
-        form,
-      );
+      const { data } = await api.post("/upload", form);
       await api.post("/status", {
         text: text.trim() || "Listening to music",
         musicUrl: data.secure_url,
@@ -210,8 +194,8 @@ export default function StatusSheet({ open, onClose }) {
       setComposer(null);
       await load();
       toast.success("Music status shared");
-    } catch {
-      toast.error("Couldn't upload music");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Couldn't upload music");
     } finally {
       setCreating(false);
       event.target.value = "";
@@ -237,225 +221,33 @@ export default function StatusSheet({ open, onClose }) {
     return result;
   }, {});
 
-  if (draft) {
+  if (draft)
     return (
-      <div className="fixed inset-0 z-[90] bg-[#090d10] text-white">
-        <div className="h-16 px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setDraft(null)}
-              aria-label="Close editor"
-              className="size-10 rounded-full flex items-center justify-center hover:bg-white/10"
-            >
-              <IconX size={22} />
-            </button>
-            <button
-              onClick={() => setDraft(null)}
-              aria-label="Reset image"
-              className="size-10 rounded-full flex items-center justify-center hover:bg-white/10"
-            >
-              <span className="text-xl">↶</span>
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              aria-label="Crop"
-              onClick={() => setCropToFill((value) => !value)}
-              className={`size-10 rounded-full flex items-center justify-center hover:bg-white/10 ${cropToFill ? "bg-white/15" : ""}`}
-            >
-              <IconCrop size={20} />
-            </button>
-            <button
-              aria-label="Add text overlay"
-              onClick={() =>
-                setEditorTool(editorTool === "text" ? null : "text")
-              }
-              className={`size-10 rounded-full flex items-center justify-center hover:bg-white/10 font-serif text-xl ${editorTool === "text" ? "bg-white/15" : ""}`}
-            >
-              Aa
-            </button>
-            <button
-              aria-label="Sticker"
-              onClick={() =>
-                setEditorTool(editorTool === "stickers" ? null : "stickers")
-              }
-              className={`size-10 rounded-full flex items-center justify-center hover:bg-white/10 ${editorTool === "stickers" ? "bg-white/15" : ""}`}
-            >
-              <span className="size-5 rounded-full border-2 border-white flex items-center justify-center text-xs">
-                :)
-              </span>
-            </button>
-            <button
-              aria-label="Music"
-              onClick={() => draftMusicRef.current?.click()}
-              className="size-10 rounded-full flex items-center justify-center hover:bg-white/10"
-            >
-              <IconMusic size={20} />
-            </button>
-            <button
-              aria-label="Emoji"
-              onClick={() =>
-                setEditorTool(editorTool === "stickers" ? null : "stickers")
-              }
-              className="size-10 rounded-full flex items-center justify-center hover:bg-white/10"
-            >
-              <IconMoodSmile size={20} />
-            </button>
-          </div>
-        </div>
-
-        <div className="h-[calc(100%-160px)] flex items-center justify-center px-5">
-          <div className="relative h-full max-h-[70vh] aspect-[9/16] max-w-[70vw] overflow-hidden rounded-sm bg-black shadow-2xl">
-            {draft.kind === "video" ? (
-              <video
-                src={draft.preview}
-                controls
-                muted
-                autoPlay
-                playsInline
-                className={`absolute inset-0 w-full h-full ${cropToFill ? "object-cover" : "object-contain"}`}
-              />
-            ) : (
-              <img
-                src={draft.preview}
-                alt="Status preview"
-                className={`absolute inset-0 w-full h-full ${cropToFill ? "object-cover" : "object-contain"}`}
-              />
-            )}
-            {overlayText && (
-              <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 z-10 text-center pointer-events-none">
-                <span className="inline-block max-w-full whitespace-pre-wrap break-words bg-black/45 px-3 py-1.5 text-2xl font-bold text-white shadow [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]">
-                  {overlayText}
-                </span>
-              </div>
-            )}
-            {sticker && (
-              <div className="absolute bottom-20 left-0 right-0 z-10 text-center text-6xl drop-shadow-lg pointer-events-none">
-                {sticker}
-              </div>
-            )}
-            {editorTool === "text" && (
-              <div className="absolute inset-x-3 top-3 z-20 rounded-xl bg-black/75 p-3 backdrop-blur">
-                <input
-                  autoFocus
-                  value={overlayText}
-                  onChange={(event) =>
-                    setOverlayText(event.target.value.slice(0, 200))
-                  }
-                  placeholder="Type text on your photo"
-                  className="w-full bg-transparent text-center text-white outline-none placeholder:text-white/60"
-                />
-                <div className="mt-2 flex justify-end">
-                  <button
-                    onClick={() => setEditorTool(null)}
-                    className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-white"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-            {editorTool === "stickers" && (
-              <div className="absolute inset-x-3 top-3 z-20 flex flex-wrap justify-center gap-2 rounded-xl bg-black/75 p-3 backdrop-blur">
-                {[
-                  "❤️",
-                  "😂",
-                  "🔥",
-                  "😍",
-                  "👍",
-                  "🎉",
-                  "✨",
-                  "🥰",
-                  "🙌",
-                  "☀️",
-                ].map((emoji) => (
-                  <button
-                    key={emoji}
-                    onClick={() => {
-                      setSticker(emoji);
-                      setEditorTool(null);
-                    }}
-                    className="size-10 rounded-lg text-2xl hover:bg-white/15"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-                {sticker && (
-                  <button
-                    onClick={() => setSticker("")}
-                    className="basis-full text-xs text-white/70 hover:text-white"
-                  >
-                    Remove sticker
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <input
-          ref={draftMusicRef}
-          type="file"
-          accept="audio/*"
-          className="hidden"
-          onChange={selectDraftMusic}
-        />
-        <div className="h-[96px] px-5 md:px-8 flex items-center gap-3">
-          <div className="relative size-12 shrink-0 rounded-lg border-2 border-emerald-500 p-0.5">
-            {draft.kind === "video" ? (
-              <video
-                src={draft.preview}
-                muted
-                className="w-full h-full rounded object-cover"
-              />
-            ) : (
-              <img
-                src={draft.preview}
-                alt=""
-                className="w-full h-full rounded object-cover"
-              />
-            )}
-          </div>
-          <input
-            value={draftCaption}
-            onChange={(event) => setDraftCaption(event.target.value)}
-            maxLength={500}
-            placeholder="Add a caption"
-            className="h-12 min-w-0 flex-1 rounded-full bg-white/10 px-5 text-white placeholder:text-white/60 outline-none border border-white/5"
-          />
-          {draftMusic && (
-            <div className="hidden sm:flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs text-white max-w-52">
-              <span className="truncate max-w-20">{draftMusic.title}</span>
-              <audio src={draftMusic.preview} controls className="h-8 w-28" />
-              <button
-                onClick={() => setDraftMusic(null)}
-                aria-label="Remove music"
-                className="text-white/70 hover:text-white"
-              >
-                <IconX size={14} />
-              </button>
-            </div>
-          )}
-          <button
-            onClick={publishDraft}
-            disabled={creating}
-            aria-label="Share status"
-            className="size-14 shrink-0 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-white flex items-center justify-center"
-          >
-            {creating ? (
-              <span className="size-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-            ) : (
-              <IconSend size={23} fill="currentColor" />
-            )}
-          </button>
-        </div>
-      </div>
+      <StatusDraftEditor
+        draft={draft}
+        setDraft={setDraft}
+        cropToFill={cropToFill}
+        setCropToFill={setCropToFill}
+        editorTool={editorTool}
+        setEditorTool={setEditorTool}
+        draftMusicRef={draftMusicRef}
+        selectDraftMusic={selectDraftMusic}
+        overlayText={overlayText}
+        setOverlayText={setOverlayText}
+        sticker={sticker}
+        setSticker={setSticker}
+        draftCaption={draftCaption}
+        setDraftCaption={setDraftCaption}
+        draftMusic={draftMusic}
+        setDraftMusic={setDraftMusic}
+        publishDraft={publishDraft}
+        creating={creating}
+      />
     );
-  }
 
   return (
     <div className="fixed inset-0 z-[80] flex bg-[var(--background)]">
-      <nav className="hidden md:flex w-14 shrink-0 h-full border-r border-[var(--border)] bg-[var(--surface)] flex-col items-center py-3 gap-2">
+      <nav className="hidden md:flex w-14 shrink-0 h-full border-r border-[var(--border)] bg-[var(--surface)] flex-col items-center gap-2 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3">
         <button
           onClick={() => {
             onClose();
@@ -485,9 +277,9 @@ export default function StatusSheet({ open, onClose }) {
         </button>
       </nav>
       <aside
-        className={`w-full md:w-[390px] md:max-w-[42vw] h-full shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] px-3 overflow-y-auto ${selected ? "hidden md:block" : "block"}`}
+        className={`w-full md:w-[390px] md:max-w-[42vw] h-full shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] px-3 pb-[env(safe-area-inset-bottom)] overflow-y-auto ${selected ? "hidden md:block" : "block"}`}
       >
-        <div className="h-16 flex items-center justify-between px-2 relative">
+        <div className="h-[calc(4rem+env(safe-area-inset-top))] shrink-0 flex items-center justify-between px-2 pt-[env(safe-area-inset-top)] relative">
           <h2 className="text-xl font-bold text-[var(--text)]">Status</h2>
           <div className="flex items-center gap-2">
             <button
@@ -755,117 +547,7 @@ export default function StatusSheet({ open, onClose }) {
         </section>
       </aside>
 
-      <main
-        onClick={() => selected && setSelected(null)}
-        className={`relative flex-1 items-center justify-center overflow-hidden bg-[#111b21] ${selected ? "flex" : "hidden md:flex"}`}
-      >
-        {selected ? (
-          <div
-            onClick={(event) => event.stopPropagation()}
-            className="w-full h-full max-w-xl p-6 flex items-center justify-center"
-          >
-            <button
-              onClick={() => setSelected(null)}
-              aria-label="Back to status list"
-              className="absolute left-4 top-4 z-30 size-10 rounded-full bg-black/40 text-white flex items-center justify-center md:hidden"
-            >
-              <IconArrowLeft size={20} />
-            </button>
-            <div className="relative w-full aspect-[9/16] max-h-[calc(100vh-48px)] rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-800 shadow-2xl flex flex-col overflow-hidden">
-              {selected.status.mediaUrl &&
-                (selected.status.mediaType === "video" ? (
-                  <video
-                    key={selected.status._id}
-                    src={selected.status.mediaUrl}
-                    controls
-                    autoPlay
-                    muted
-                    playsInline
-                    className="absolute inset-0 z-0 w-full h-full object-cover"
-                  />
-                ) : (
-                  <img
-                    key={selected.status._id}
-                    src={selected.status.mediaUrl}
-                    alt="Status media"
-                    className="absolute inset-0 z-0 w-full h-full object-cover"
-                    onError={(event) => {
-                      event.currentTarget.style.display = "none";
-                    }}
-                  />
-                ))}
-              <div className="absolute inset-0 z-[1] bg-gradient-to-b from-black/35 via-transparent to-black/55" />
-              <p className="relative z-10 p-4 text-sm font-bold text-white">
-                {selected.status.userId?.fullName || "My status"}
-              </p>
-              {(selected.status.overlayText || selected.status.sticker) && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 px-6 pointer-events-none">
-                  {selected.status.overlayText && (
-                    <span className="max-w-full whitespace-pre-wrap break-words bg-black/45 px-3 py-1.5 text-center text-2xl font-bold text-white shadow [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]">
-                      {selected.status.overlayText}
-                    </span>
-                  )}
-                  {selected.status.sticker && (
-                    <span className="text-6xl drop-shadow-lg">
-                      {selected.status.sticker}
-                    </span>
-                  )}
-                </div>
-              )}
-              <p
-                className={`relative z-10 max-w-md px-10 text-center text-3xl font-bold text-white break-words ${selected.status.mediaUrl ? "mt-auto mb-16 self-center" : "m-auto"}`}
-              >
-                {selected.status.text}
-              </p>
-              {selected.status.musicUrl && (
-                <div className="relative z-20 mx-5 mb-5 rounded-2xl border border-white/20 bg-black/45 backdrop-blur-md p-3 text-white">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={(event) => {
-                        event.preventDefault();
-                        const audio =
-                          event.currentTarget.parentElement.querySelector(
-                            "audio",
-                          );
-                        audio.paused ? audio.play() : audio.pause();
-                      }}
-                      className="size-10 shrink-0 rounded-full bg-white text-indigo-700 flex items-center justify-center"
-                    >
-                      <IconPlayerPlay size={18} fill="currentColor" />
-                    </button>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold truncate">
-                        {selected.status.musicTitle || "Music status"}
-                      </p>
-                      <p className="text-xs text-white/70">Now playing</p>
-                    </div>
-                    <audio
-                      className="hidden"
-                      src={selected.status.musicUrl}
-                      controls
-                      preload="metadata"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="text-center text-white/65 px-5">
-            <IconCircleDashed
-              size={64}
-              stroke={1.7}
-              className="mx-auto mb-7 text-white/25"
-            />
-            <h2 className="text-2xl md:text-3xl font-normal text-white mb-3">
-              Share statuses
-            </h2>
-            <p className="text-sm md:text-base">
-              Share photos, videos and text that disappear after 24 hours.
-            </p>
-          </div>
-        )}
-      </main>
+      <StatusViewer selected={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }
