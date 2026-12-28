@@ -1557,7 +1557,7 @@ const ChatWindow = () => {
 
   return (
     <div className="h-dvh min-w-0 flex flex-col bg-[var(--background)]">
-      <div className="relative z-20 h-[calc(4rem+env(safe-area-inset-top))] shrink-0 pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] bg-[var(--sidebar)] text-[var(--text)] border-b border-[var(--border)] flex items-center gap-1 sm:gap-3">
+      <div className="relative z-20 h-16 shrink-0 pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))] bg-[var(--sidebar)] text-[var(--text)] border-b border-[var(--border)] flex items-center gap-1 sm:gap-3">
         <Link href="/home" className="md:hidden">
           <IconArrowLeft />
         </Link>

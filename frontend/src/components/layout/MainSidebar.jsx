@@ -592,7 +592,7 @@ const MainSidebar = ({ hideOnMobile = false, railOnly = false }) => {
       />
       {!railOnly && (
         <div className="min-w-0 flex-1 flex flex-col px-3">
-        <div className="h-[calc(4rem+env(safe-area-inset-top))] md:h-[calc(5rem+env(safe-area-inset-top))] shrink-0 flex justify-between items-center pt-[env(safe-area-inset-top)] relative">
+        <div className="h-16 md:h-20 shrink-0 flex justify-between items-center relative">
           <div>
             <p className="hidden md:block text-[10px] uppercase tracking-[0.28em] text-[var(--accent)] font-bold">
               Stay close, share more
